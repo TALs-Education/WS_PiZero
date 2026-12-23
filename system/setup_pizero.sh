@@ -263,8 +263,25 @@ list_networks() {
     }' | head -n 20
 }
 
+# The Pi cannot search for networks while its hotspot is on.
+search_networks() {
+    echo "Searching for Wi-Fi networks. The hotspot is off meanwhile..."
+    nmcli con down id "$HOTSPOT" >/dev/null 2>&1
+    sleep 2
+    nmcli device wifi rescan ifname wlan0 2>/dev/null
+    sleep 5
+}
+
+# Is somebody logged in to the Pi over the hotspot? Searching would disconnect them.
+hotspot_in_use() {
+    [ -n "$(ss -Htn state established "src $HOTSPOT_IP and sport = :22")" ]
+}
+
 # Lets the user pick a network from a list. Sets CHOSEN and CHOSEN_SECURITY.
 choose_network() {
+    if ! hotspot_in_use; then
+        search_networks
+    fi
     while :; do
         networks=$(list_networks)
         echo
@@ -276,22 +293,19 @@ choose_network() {
                     security ~ /WPA|WEP/ ? "" : "  (no password)"
             }'
         else
-            echo "  No Wi-Fi networks in the list."
+            echo "  No Wi-Fi networks found yet."
         fi
         echo
         echo "Type the number of your network, r to search again, or q to quit."
-        echo "(Searching again turns the hotspot off. Use it only over USB.)"
+        if hotspot_in_use; then
+            echo "You are connected over the hotspot, so searching disconnects you. Connect over USB,"
+            echo "or type r, join the hotspot again after a minute and repeat the command."
+        fi
         printf 'Choice: '
         IFS= read -r choice || choice=q
         case "$choice" in
             q|Q) return 1 ;;
-            r|R)
-                echo "Searching..."
-                nmcli con down id "$HOTSPOT" >/dev/null 2>&1
-                sleep 2
-                nmcli device wifi rescan ifname wlan0 2>/dev/null
-                sleep 5
-                ;;
+            r|R) search_networks ;;
             ''|*[!0-9]*) echo "Please type a number from the list." ;;
             *)
                 line=$(printf '%s\n' "$networks" | awk -v n="$choice" 'NR == n + 0')
