@@ -4,7 +4,7 @@ After this setup, the Pi offers two connections every time it starts:
 
 | Connection | Details | Command |
 |---|---|---|
-| **Its own Wi-Fi network** | Name `PiZeroNet-XXXX`, password `zumozumo` | `ssh pi@10.42.0.1` |
+| **Its own Wi-Fi network** | Name `PiZeroNet-XXXX`, password `controllab` | `ssh pi@10.42.0.1` |
 | **Network over the USB cable** | One cable for power and data | `ssh pi@10.12.194.1` |
 
 `XXXX` is the last 4 characters of the Pi's own MAC address, for example `PiZeroNet-B352`, so each Pi has its own name.
@@ -55,7 +55,7 @@ Enter the Pi's password when asked. Nothing shows while you type. When the scrip
 
 ## 3. Connect over Wi-Fi
 
-1. On the PC, join your Pi's Wi-Fi network, **PiZeroNet-XXXX**, with the password **zumozumo**. Windows says there is no internet; that is expected.
+1. On the PC, join your Pi's Wi-Fi network, **PiZeroNet-XXXX**, with the password **controllab**. Windows says there is no internet; that is expected.
 2. Connect:
 
    ```powershell

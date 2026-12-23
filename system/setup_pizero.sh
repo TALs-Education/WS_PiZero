@@ -12,7 +12,7 @@
 # Uses rpi-usb-gadget and NetworkManager, both included in Raspberry Pi OS.
 
 NAME_PREFIX=PiZeroNet          # the end of the Pi's MAC address is added, e.g. PiZeroNet-B352
-DEFAULT_PASSWORD=zumozumo      # Wi-Fi requires 8 to 63 characters
+DEFAULT_PASSWORD=controllab    # Wi-Fi requires 8 to 63 characters
 
 HOTSPOT=PiZero-Hotspot
 HOTSPOT_IP=10.42.0.1

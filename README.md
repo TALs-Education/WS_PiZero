@@ -6,7 +6,7 @@ Workspace for the Pi Zero home experiment setup: a Raspberry Pi Zero 2 W with a 
 
 | Connection | Details | Command |
 |---|---|---|
-| Wi-Fi | Join `PiZeroNet-XXXX`, password `zumozumo` | `ssh pi@10.42.0.1` |
+| Wi-Fi | Join `PiZeroNet-XXXX`, password `controllab` | `ssh pi@10.42.0.1` |
 | USB cable | Needs a Windows driver once per PC | `ssh pi@10.12.194.1` |
 
 `XXXX` is different on every Pi. The Pi goes back to these settings every time it starts. For the driver, the first setup and problems, see [docs/NETWORK.md](docs/NETWORK.md).
