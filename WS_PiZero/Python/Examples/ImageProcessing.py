@@ -10,7 +10,7 @@ import cv2
 from flask import Flask, Response
 from picamera2 import Picamera2
 
-SIZE = (640, 480)
+SIZE = (640, 360)
 PORT = 8500
 MODES = ("none", "gray", "threshold", "edges", "blue")
 
@@ -56,6 +56,8 @@ def stream():
 
 
 picam2.start()
+if "AfMode" in picam2.camera_controls:      # cameras with autofocus, such as Camera Module 3
+    picam2.set_controls({"AfMode": 2})       # 2 = focus continuously
 try:
     print(f"Mode: {mode}")
     app.run(host="0.0.0.0", port=PORT, threaded=True)

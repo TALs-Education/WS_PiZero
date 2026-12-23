@@ -12,7 +12,7 @@ from picamera2 import Picamera2
 from picamera2.encoders import MJPEGEncoder
 from picamera2.outputs import FileOutput
 
-SIZE = (640, 480)
+SIZE = (768, 432)
 FPS = 20
 PORT = 8500
 FOLDER = Path.home() / "WS_PiZero" / "Captures"
@@ -83,6 +83,8 @@ def save():
 picam2 = Picamera2()
 picam2.configure(picam2.create_video_configuration(main={"size": SIZE}, controls={"FrameRate": FPS}))
 picam2.start_recording(MJPEGEncoder(), FileOutput(latest))   # uses the Pi's video hardware
+if "AfMode" in picam2.camera_controls:      # cameras with autofocus, such as Camera Module 3
+    picam2.set_controls({"AfMode": 2})       # 2 = focus continuously
 try:
     app.run(host="0.0.0.0", port=PORT, threaded=True)
 finally:

@@ -1,6 +1,6 @@
 # WS_PiZero
 
-Workspace for the Pi Zero home experiment setup: a Raspberry Pi Zero 2 W with a camera, used from a PC over the Pi's own Wi-Fi or a USB cable.
+Workspace for the Pi Zero home experiment setup: a Raspberry Pi Zero 2 W with a Raspberry Pi Camera Module 3 Wide, used from a PC over the Pi's own Wi-Fi or a USB cable.
 
 ## Connect
 
