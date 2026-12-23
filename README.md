@@ -23,10 +23,13 @@ python TakePhoto.py
 | Example | What it does |
 |---|---|
 | `TakePhoto.py` | Saves one photo in `~/WS_PiZero/Captures` |
-| `CameraStream.py` | Live view in the browser, with a button to save a picture |
+| `CameraStream.py` | Live view in the browser, with a button to save the current picture |
+| `CameraCapture.py` | Live view with buttons that take high-resolution pictures (JPG or PNG) with your own file name |
 | `ImageProcessing.py MODE` | Live OpenCV processing in the browser: `none`, `gray`, `threshold`, `edges` or `blue` |
 
-For the two live examples, open <http://10.42.0.1:8500> (Wi-Fi) or <http://10.12.194.1:8500> (USB) on the PC. Press Ctrl+C on the Pi to stop.
+The live examples draw the resolution, frame rate and JPEG compression on the picture. For example, `JPEG 50: 23 kB (42:1)` means quality 50, 23 kB for each picture, 42 times smaller than the uncompressed picture. Change `JPEG_QUALITY` at the top of an example to see the effect.
+
+Run one camera example at a time. For the live examples, open <http://10.42.0.1:8500> (Wi-Fi) or <http://10.12.194.1:8500> (USB) on the PC. Press Ctrl+C on the Pi to stop.
 
 Save your own work in `~/WS_PiZero/Student`.
 
