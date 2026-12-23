@@ -1,0 +1,338 @@
+#!/bin/sh
+# Set up a Raspberry Pi Zero 2 W so that every time it starts it:
+#   - creates its own Wi-Fi network (hotspot)
+#   - offers a network connection over the USB cable
+#   - checks both settings, and restores them if somebody changed them
+#
+#   sudo sh setup_pizero.sh on [NAME] [PASSWORD]   turn everything on
+#   sudo sh setup_pizero.sh off                    undo, back to normal Wi-Fi
+#   sh setup_pizero.sh status                      show the state (no sudo needed)
+#
+# "boot" is run by the pizero-net service at every start; do not run it by hand.
+# Uses rpi-usb-gadget and NetworkManager, both included in Raspberry Pi OS.
+
+NAME_PREFIX=PiZeroNet          # the end of the Pi's MAC address is added, e.g. PiZeroNet-B352
+DEFAULT_PASSWORD=zumozumo      # Wi-Fi requires 8 to 63 characters
+
+HOTSPOT=PiZero-Hotspot
+HOTSPOT_IP=10.42.0.1
+CHANNEL=6                      # many PCs and phones cannot see channels 12 and 13
+USB_PROFILE='USB Gadget (shared)'
+USB_IP=10.12.194.1
+MODE_FILE=/etc/modules-load.d/usb-gadget.conf
+CONFIG=/boot/firmware/config.txt
+OVERLAY='dtoverlay=dwc2,dr_mode=peripheral'
+
+INSTALLED=/usr/local/sbin/setup_pizero.sh
+SERVICE=pizero-net.service
+UNIT=/etc/systemd/system/$SERVICE
+SAVED=/etc/pizero-net.conf               # line 1: Wi-Fi name or "auto", line 2: password
+REBOOT_FLAG=/var/lib/pizero-net-rebooted # stops repeated restarts
+
+fail() {
+    echo "ERROR: $*" >&2
+    exit 1
+}
+
+wifi_mac() {
+    cat /sys/class/ieee80211/phy0/macaddress /sys/class/net/wlan0/address 2>/dev/null | head -n 1
+}
+
+have_wifi() {
+    [ -n "$(wifi_mac)" ]
+}
+
+# "auto" becomes a name that is different on every Pi. It is worked out at every
+# start, so copies of one SD card also get different names.
+set_name() {
+    NAME=$NAME_SETTING
+    [ "$NAME_SETTING" = auto ] || return 0
+    have_wifi || return 1
+    NAME=$NAME_PREFIX-$(wifi_mac | tr -d ':' | tail -c 5 | tr 'a-f' 'A-F')
+}
+
+usb_is_on() {
+    [ -f "$MODE_FILE" ] && grep -qx "$OVERLAY" "$CONFIG"
+}
+
+usb_profile_ok() {
+    [ "$(nmcli -g connection.autoconnect,ipv4.method con show id "$USB_PROFILE" 2>/dev/null)" = "$(printf 'yes\nshared')" ]
+}
+
+hotspot_exists() {
+    nmcli -g connection.id con show id "$HOTSPOT" >/dev/null 2>&1
+}
+
+hotspot_active() {
+    nmcli -t -f NAME,STATE con show --active | grep -qx "$HOTSPOT:activated"
+}
+
+hotspot_matches() {
+    current=$(nmcli -s -e no -g 802-11-wireless.ssid,802-11-wireless-security.psk,connection.autoconnect,connection.autoconnect-priority,802-11-wireless.mode,802-11-wireless.channel,ipv4.method,ipv4.addresses \
+        con show id "$HOTSPOT" 2>/dev/null)
+    [ "$current" = "$(printf '%s\n%s\nyes\n100\nap\n%s\nshared\n%s/24' "$NAME" "$PASSWORD" "$CHANNEL" "$HOTSPOT_IP")" ]
+}
+
+# Saves the hotspot without starting it, so the current connection stays up.
+# The high priority makes it win over saved Wi-Fi networks at every start.
+save_hotspot() {
+    if ! hotspot_exists; then
+        nmcli con add type wifi ifname wlan0 con-name "$HOTSPOT" ssid "$NAME" \
+            connection.autoconnect no >/dev/null || return 1
+    fi
+    nmcli con modify id "$HOTSPOT" \
+        connection.autoconnect yes \
+        connection.autoconnect-priority 100 \
+        connection.interface-name wlan0 \
+        802-11-wireless.ssid "$NAME" \
+        802-11-wireless.mode ap \
+        802-11-wireless.band bg \
+        802-11-wireless.channel "$CHANNEL" \
+        wifi-sec.key-mgmt wpa-psk \
+        wifi-sec.proto rsn \
+        wifi-sec.pairwise ccmp \
+        wifi-sec.group ccmp \
+        wifi-sec.pmf disable \
+        wifi-sec.psk "$PASSWORD" \
+        ipv4.method shared \
+        ipv4.addresses "$HOTSPOT_IP/24" \
+        ipv6.method disabled
+}
+
+read_saved() {
+    NAME_SETTING= PASSWORD=
+    [ -r "$SAVED" ] || return 1
+    { IFS= read -r NAME_SETTING; IFS= read -r PASSWORD; } < "$SAVED"
+    [ -n "$NAME_SETTING" ] && [ "${#PASSWORD}" -ge 8 ]
+}
+
+boot_check_installed() {
+    cmp -s "$0" "$INSTALLED" &&
+        [ "$(cat "$SAVED" 2>/dev/null)" = "$(printf '%s\n%s' "$NAME_SETTING" "$PASSWORD")" ] &&
+        systemctl --quiet is-enabled "$SERVICE" 2>/dev/null
+}
+
+install_boot_check() {
+    if ! cmp -s "$0" "$INSTALLED"; then
+        cp "$0" "$INSTALLED" && chmod 755 "$INSTALLED" || return 1
+    fi
+    (umask 077; printf '%s\n%s\n' "$NAME_SETTING" "$PASSWORD" > "$SAVED") || return 1
+    chmod 600 "$SAVED"
+    cat > "$UNIT" <<EOF || return 1
+[Unit]
+Description=Restore the Pi Zero hotspot and USB network at every start
+After=NetworkManager.service rpi-usb-gadget-ics.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh $INSTALLED boot
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload && systemctl enable "$SERVICE"
+}
+
+remove_boot_check() {
+    [ ! -f "$UNIT" ] || systemctl disable "$SERVICE"
+    rm -f "$UNIT" "$SAVED" "$REBOOT_FLAG" "$INSTALLED"
+    systemctl daemon-reload
+}
+
+# Wait up to $1 seconds until the rest of the command line succeeds.
+wait_for() {
+    left=$1
+    shift
+    until "$@"; do
+        left=$((left - 1))
+        [ "$left" -gt 0 ] || return 1
+        sleep 1
+    done
+}
+
+nm_running() {
+    [ "$(nmcli -t -f RUNNING general 2>/dev/null)" = running ]
+}
+
+boot_check() {
+    read_saved || fail "$SAVED is missing or damaged. Run: sudo sh setup_pizero.sh on"
+    wait_for 30 nm_running || fail "NetworkManager is not running"
+    wait_for 30 have_wifi; set_name || fail "no Wi-Fi hardware found"
+    result=0
+
+    # USB settings. Changes to the boot files only take effect after a restart.
+    if ! usb_is_on; then
+        echo "USB: settings were changed, restoring them"
+        rpi-usb-gadget on
+        if ! usb_is_on; then
+            echo "USB: could not restore the settings"
+            result=1
+        elif [ -f "$REBOOT_FLAG" ]; then
+            echo "USB: restored again right after a restart, so not restarting a second time"
+            result=1
+        else
+            need_reboot=yes
+        fi
+    else
+        rm -f "$REBOOT_FLAG"
+        if ! usb_profile_ok; then
+            echo "USB: network profile was changed, restoring it"
+            rpi-usb-gadget on >/dev/null
+            usb_profile_ok || { echo "USB: could not restore the profile"; result=1; }
+        fi
+        [ "$result" -ne 0 ] || echo "USB: OK"
+    fi
+
+    # Hotspot settings
+    if ! hotspot_matches; then
+        echo "Hotspot: settings were changed, restoring them"
+        save_hotspot && hotspot_matches || { echo "Hotspot: could not restore the settings"; result=1; }
+        restart_hotspot=yes
+    fi
+
+    if [ "$need_reboot" = yes ]; then
+        echo "Restarting once so the USB settings take effect"
+        : > "$REBOOT_FLAG"
+        sync
+        reboot
+        exit 0
+    fi
+
+    # Hotspot running? NetworkManager normally starts it by itself.
+    nmcli radio wifi on
+    if [ "$restart_hotspot" = yes ] || ! wait_for 20 hotspot_active; then
+        echo "Hotspot: starting it"
+        for try in 1 2 3; do
+            nmcli -w 20 con up id "$HOTSPOT" && break
+            sleep 3
+        done
+    fi
+    if hotspot_active; then
+        echo "Hotspot: OK, name $NAME"
+    else
+        echo "Hotspot: could not be started; a saved Wi-Fi network may be used instead"
+        result=1
+    fi
+    sync
+    return "$result"
+}
+
+show_status() {
+    if hotspot_exists; then
+        name=$(nmcli -e no -g 802-11-wireless.ssid con show id "$HOTSPOT")
+        if hotspot_active; then
+            echo "Hotspot:     ON, name $name, address $HOTSPOT_IP"
+        else
+            echo "Hotspot:     set up (name $name) but not running now"
+        fi
+    else
+        echo "Hotspot:     OFF"
+    fi
+
+    if usb_is_on; then echo "USB:         ON, address $USB_IP"; else echo "USB:         OFF"; fi
+
+    case "$(cat /sys/class/udc/*/state 2>/dev/null)" in
+        configured) echo "USB cable:   connected to a computer" ;;
+        *)          echo "USB cable:   no computer detected" ;;
+    esac
+
+    if systemctl --quiet is-enabled "$SERVICE" 2>/dev/null; then
+        echo "Start check: ON, last result: $(systemctl show -P Result "$SERVICE")"
+    else
+        echo "Start check: OFF"
+    fi
+}
+
+check_can_change() {
+    [ "$(id -u)" -eq 0 ] || fail "run this with sudo: sudo sh $0 $1"
+    grep -q 'Raspberry Pi Zero 2 W' /proc/device-tree/model 2>/dev/null ||
+        fail "this script is only for the Raspberry Pi Zero 2 W"
+    command -v nmcli >/dev/null || fail "NetworkManager (nmcli) is not installed"
+    command -v rpi-usb-gadget >/dev/null ||
+        fail "rpi-usb-gadget is not installed. Use a current Raspberry Pi OS image, or connect the Pi to the internet and run: sudo apt update && sudo apt install rpi-usb-gadget"
+    # Keep going if the SSH connection drops while networks are changing.
+    trap '' HUP PIPE
+}
+
+case "$1" in
+    on)
+        NAME_SETTING=${2:-auto}
+        PASSWORD=${3:-$DEFAULT_PASSWORD}
+        set_name || fail "no Wi-Fi hardware found"
+        [ "${#NAME}" -le 32 ] || fail "the Wi-Fi name can have at most 32 characters"
+        [ "${#PASSWORD}" -ge 8 ] && [ "${#PASSWORD}" -le 63 ] ||
+            fail "the Wi-Fi password must have 8 to 63 characters"
+        check_can_change on
+
+        changed=no
+        if ! hotspot_matches; then
+            save_hotspot && hotspot_matches || fail "the hotspot could not be saved"
+            changed=yes
+        fi
+        usb_was_on=yes
+        if ! usb_is_on; then
+            usb_was_on=no
+            changed=yes
+            rpi-usb-gadget on || fail "rpi-usb-gadget failed"
+            usb_is_on || fail "the USB setting was not saved"
+        fi
+        if ! boot_check_installed; then
+            install_boot_check && boot_check_installed || fail "the start check could not be installed"
+            changed=yes
+        fi
+
+        if [ "$changed" = no ]; then
+            echo "Already set up. Nothing was changed."
+            show_status
+            exit 0
+        fi
+
+        echo
+        echo "Done. After the next start:"
+        echo "  Wi-Fi name:      $NAME"
+        echo "  Wi-Fi password:  $PASSWORD"
+        echo "  Over Wi-Fi:      ssh ${SUDO_USER:-pi}@$HOTSPOT_IP"
+        echo "  Over USB:        ssh ${SUDO_USER:-pi}@$USB_IP"
+        sync
+        if [ "$usb_was_on" = yes ]; then
+            echo "Restarting now. Your SSH connection will close."
+            reboot
+        else
+            echo "Shutting down now. When the green LED stays off, unplug the Pi, then"
+            echo "connect a USB data cable from the PC to the Pi port marked USB."
+            poweroff
+        fi
+        ;;
+    off)
+        check_can_change off
+        if ! hotspot_exists && ! [ -f "$MODE_FILE" ] && ! grep -qx "$OVERLAY" "$CONFIG" && ! [ -f "$UNIT" ]; then
+            echo "Already off. Nothing was changed."
+            exit 0
+        fi
+        echo "Turning the hotspot and USB network off. Your SSH connection may close."
+        echo "The Pi then shuts down. When the green LED stays off, unplug it and plug it in again."
+        remove_boot_check
+        rpi-usb-gadget off || fail "rpi-usb-gadget failed"
+        if [ -f "$MODE_FILE" ] || grep -qx "$OVERLAY" "$CONFIG"; then
+            fail "the USB setting was not removed"
+        fi
+        if hotspot_exists; then
+            nmcli con delete id "$HOTSPOT" >/dev/null || fail "the hotspot could not be removed"
+        fi
+        sync
+        poweroff
+        ;;
+    boot)
+        check_can_change boot
+        boot_check
+        ;;
+    status)
+        show_status
+        ;;
+    *)
+        echo "Usage: sudo sh $0 on [NAME] [PASSWORD] | sudo sh $0 off | sh $0 status"
+        exit 1
+        ;;
+esac

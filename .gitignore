@@ -1,0 +1,5 @@
+# never commit the virtual environment
+PiZero/
+__pycache__/
+*.pyc
+Captures/

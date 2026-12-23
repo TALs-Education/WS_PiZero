@@ -1,0 +1,159 @@
+#!/bin/bash
+# =====================================================================
+#  pizeroRestore - set up or reset the Pi Zero workspace
+#  Source: https://github.com/TALs-Education/WS_PiZero
+#
+#  Run on the Raspberry Pi as your normal user (not with sudo):
+#     pizeroRestore               (command installed by this script)
+#  The first time (needs internet):
+#     bash <(curl -fsSL https://raw.githubusercontent.com/TALs-Education/WS_PiZero/main/restore.sh)
+#
+#  RESETS ~/WS_PiZero TO DEFAULT: your own files there are removed after a
+#  copy is saved in ~/WS_PiZero_backups, and the PiZero virtual environment
+#  is rebuilt. You must confirm by typing RESTORE.
+#  Hotspot and USB settings are not changed: use pizeroNetwork for those.
+#
+#  Without internet it uses the copy of the repository already on the Pi.
+#
+#  Options:
+#     -y, --yes       skip the confirmation (for scripted use)
+# =====================================================================
+set -euo pipefail
+
+REPO_URL="${PIZERO_REPO:-https://github.com/TALs-Education/WS_PiZero.git}"   # PIZERO_REPO: test override (path/bundle)
+BRANCH=main
+SRC="$HOME/.pizero_restore/WS_PiZero"     # local copy of the repository
+WS="$HOME/WS_PiZero"                      # the workspace students use
+VENV="$WS/PiZero"                         # virtual environment (also sees system packages)
+BACKUPS="$HOME/WS_PiZero_backups"
+NET_INSTALLED=/usr/local/sbin/setup_pizero.sh
+
+# system packages that provide the modules used by the examples
+APT_PKGS="git python3-venv python3-pip python3-picamera2 python3-opencv python3-numpy \
+python3-flask python3-gpiozero python3-serial python3-matplotlib"
+
+# The whole script is one function, so bash reads all of it before the
+# repository update below can replace this file.
+main() {
+    local yes=0 a
+    for a in "$@"; do
+        case "$a" in
+            -y|--yes) yes=1 ;;
+            *) echo "Usage: pizeroRestore [-y]"; exit 1 ;;
+        esac
+    done
+    [ "$(id -u)" -ne 0 ] || { echo "Run this without sudo."; exit 1; }
+
+    if [ -d "$WS" ]; then
+        echo "This resets $WS to default:"
+        echo "  - your own files there are REMOVED (a copy is saved in $BACKUPS)"
+        echo "  - default files you changed are overwritten"
+        echo "  - the PiZero virtual environment is rebuilt"
+        if [ $yes -eq 0 ]; then
+            [ -t 0 ] || { echo "No terminal to confirm on. Use -y to skip the question."; exit 1; }
+            read -r -p "Type RESTORE (capitals) to continue: " a
+            [ "$a" = RESTORE ] || { echo "Stopped. Nothing was changed."; exit 1; }
+        fi
+    fi
+
+    step "1/5 System packages"
+    install_packages
+
+    step "2/5 Repository"
+    get_repository
+
+    step "3/5 Workspace"
+    reset_workspace
+
+    step "4/5 Virtual environment"
+    rm -rf "$VENV"
+    python3 -m venv --system-site-packages "$VENV"
+    if grep -qE '^[^#[:space:]]' "$SRC/python_env/requirements.txt"; then
+        # Never let pip replace the system numpy: OpenCV and picamera2 are built against it.
+        local pin="$VENV/constraints.txt"
+        python3 -c 'import numpy; print("numpy==" + numpy.__version__)' > "$pin"
+        "$VENV/bin/python" -m pip install --retries 5 --timeout 60 -r "$SRC/python_env/requirements.txt" -c "$pin" ||
+            { echo "ERROR: extra Python packages could not be installed. Check the internet connection and run pizeroRestore again."; exit 1; }
+    fi
+    echo "  created $VENV"
+    install_commands
+
+    step "5/5 Check"
+    local m missing=0
+    for m in numpy cv2 picamera2 flask gpiozero serial matplotlib; do
+        if "$VENV/bin/python" -c "import $m" >/dev/null 2>&1; then
+            printf '  %-11s OK\n' "$m"
+        else
+            printf '  %-11s MISSING\n' "$m"
+            missing=1
+        fi
+    done
+    [ $missing -eq 0 ] || { echo "Finished, but some modules are missing (see above)."; exit 2; }
+    echo
+    echo "Done. Open a new terminal to use the PiZero environment and the pizero commands."
+}
+
+step() { echo; echo "==== $*"; }
+
+install_packages() {
+    local p missing=""
+    for p in $APT_PKGS; do
+        dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing="$missing $p"
+    done
+    if [ -z "$missing" ]; then
+        echo "  all installed"
+        return
+    fi
+    echo "  installing:$missing"
+    sudo apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 update &&
+        sudo apt-get -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 install $missing ||
+        { echo "ERROR: could not install system packages. This step needs internet. The workspace was not changed."; exit 1; }
+}
+
+get_repository() {
+    local new="$SRC.new"
+    rm -rf "$new"
+    mkdir -p "$(dirname "$SRC")"
+    if GIT_TERMINAL_PROMPT=0 timeout 120 git clone --quiet --depth 1 -b "$BRANCH" "$REPO_URL" "$new"; then
+        rm -rf "$SRC"
+        mv "$new" "$SRC"
+        echo "  downloaded the latest version"
+    elif [ -d "$SRC/.git" ]; then
+        rm -rf "$new"
+        git -C "$SRC" reset --quiet --hard
+        echo "  no download possible, using the copy already on this Pi"
+    else
+        echo "ERROR: could not download $REPO_URL. The first setup needs internet. The workspace was not changed."
+        exit 1
+    fi
+    git -C "$SRC" log -1 --format='  version: %h  %cd  %s' --date=short
+}
+
+reset_workspace() {
+    if [ -d "$WS" ]; then
+        mkdir -p "$BACKUPS"
+        local archive
+        archive="$BACKUPS/WS_PiZero_$(date +%Y%m%d_%H%M%S).tgz"
+        tar czf "$archive" -C "$HOME" --exclude=WS_PiZero/PiZero WS_PiZero
+        echo "  saved a copy: $archive"
+        find "$WS" -mindepth 1 -maxdepth 1 ! -name PiZero -exec rm -rf {} +
+    fi
+    mkdir -p "$WS"
+    cp -r "$SRC/WS_PiZero/." "$WS/"
+    mkdir -p "$WS/Student" "$WS/Captures"
+    echo "  $WS is set to default"
+}
+
+# Adds the pizero commands to ~/.bashrc and leaves the rest of that file alone.
+install_commands() {
+    touch "$HOME/.bashrc"
+    sed -i '/^# >>> WS_PiZero >>>/,/^# <<< WS_PiZero <<</d' "$HOME/.bashrc"
+    cat "$SRC/system/bashrc_pizero" >> "$HOME/.bashrc"
+    # Keep the check that runs at every start up to date, if it is installed.
+    if [ -f "$NET_INSTALLED" ] && ! cmp -s "$SRC/system/setup_pizero.sh" "$NET_INSTALLED"; then
+        sudo install -m 755 "$SRC/system/setup_pizero.sh" "$NET_INSTALLED"
+        echo "  updated the start check"
+    fi
+}
+
+main "$@"; exit
