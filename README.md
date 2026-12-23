@@ -51,7 +51,7 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 | `pizeroRestore` | Resets the workspace and the virtual environment to default. Your files are first saved in `~/WS_PiZero_backups`. |
 | `pizeroNetwork status` | Shows the hotspot and USB state |
 | `pizeroNetwork on` | Turns on the hotspot, USB network and the check at every start |
-| `PiWifiConnect` | Shows the Wi-Fi networks nearby and joins the one you pick, for example to install packages. The hotspot is off until the next start. |
+| `piWifiConnect` | Shows the Wi-Fi networks nearby and joins the one you pick, for example to install packages. The hotspot is off until the next start. |
 | `pizeroNetwork off` | Goes back to normal Wi-Fi |
 | `pizeroShutdown` | Shuts the Pi down safely; do this before unplugging it |
 

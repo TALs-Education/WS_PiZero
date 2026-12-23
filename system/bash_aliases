@@ -1,6 +1,6 @@
 # >>> WS_PiZero >>>  (added by restore.sh; put your own aliases outside this block)
 # pick a Wi-Fi network from a list and join it until the next start
-alias PiWifiConnect='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizero.sh" internet'
+alias piWifiConnect='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizero.sh" internet'
 # hotspot and USB network: pizeroNetwork status | on [NAME] [PASSWORD] | off
 alias pizeroNetwork='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizero.sh"'
 # reset the workspace and the Python environment to default
