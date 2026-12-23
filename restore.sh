@@ -9,7 +9,7 @@
 #     bash <(curl -fsSL https://raw.githubusercontent.com/TALs-Education/WS_PiZero/main/restore.sh)
 #
 #  RESETS ~/WS_PiZero TO DEFAULT: your own files there are removed after a
-#  copy is saved in ~/WS_PiZero_backups, and the PiZero virtual environment
+#  copy is saved in ~/WS_PiZero_backups (the newest 3 are kept), and the PiZero virtual environment
 #  is rebuilt. You must confirm by typing RESTORE.
 #  Also sets the hotspot and USB network to default and then restarts the Pi
 #  (on a new Pi it shuts down instead, so you can connect the USB cable).
@@ -28,6 +28,7 @@ SRC="$HOME/.pizero_restore/WS_PiZero"     # local copy of the repository
 WS="$HOME/WS_PiZero"                      # the workspace students use
 VENV="$WS/PiZero"                         # virtual environment (also sees system packages)
 BACKUPS="$HOME/WS_PiZero_backups"
+KEEP_BACKUPS=3
 NET_INSTALLED=/usr/local/sbin/setup_pizero.sh
 
 # System packages: Python modules used by the examples, then network tools.
@@ -51,7 +52,8 @@ main() {
 
     if [ -d "$WS" ]; then
         echo "This resets $WS to default:"
-        echo "  - your own files there are REMOVED (a copy is saved in $BACKUPS)"
+        echo "  - your own files there are REMOVED (a copy is saved in $BACKUPS,"
+        echo "    which keeps the newest $KEEP_BACKUPS copies)"
         echo "  - default files you changed are overwritten"
         echo "  - the PiZero virtual environment is rebuilt"
         [ $network -eq 0 ] || echo "  - the hotspot and USB network are set to default, and the Pi restarts"
@@ -127,22 +129,33 @@ install_packages() {
 }
 
 get_repository() {
-    local new="$SRC.new"
+    local new="$SRC.new" error
     rm -rf "$new"
     mkdir -p "$(dirname "$SRC")"
-    if GIT_TERMINAL_PROMPT=0 timeout 120 git clone --quiet --depth 1 -b "$BRANCH" "$REPO_URL" "$new"; then
+    if error=$(GIT_TERMINAL_PROMPT=0 timeout 120 git clone --quiet --depth 1 -b "$BRANCH" "$REPO_URL" "$new" 2>&1); then
         rm -rf "$SRC"
         mv "$new" "$SRC"
         echo "  downloaded the latest version"
     elif [ -d "$SRC/.git" ]; then
         rm -rf "$new"
         git -C "$SRC" reset --quiet --hard
-        echo "  no download possible, using the copy already on this Pi"
+        echo "  GitHub cannot be reached, so the copy already on this Pi is used. This is OK."
     else
+        echo "$error"
         echo "ERROR: could not download $REPO_URL. The first setup needs internet. The workspace was not changed."
         exit 1
     fi
     git -C "$SRC" log -1 --format='  version: %h  %cd  %s' --date=short
+}
+
+# Keeps the new backup $1 and the newest others. The date is in the file name.
+remove_old_backups() {
+    local old
+    find "$BACKUPS" -maxdepth 1 -type f -name 'WS_PiZero_????????_??????.tgz' ! -path "$1" | sort -r |
+        tail -n +"$KEEP_BACKUPS" | while IFS= read -r old; do
+            rm -f -- "$old"
+            echo "  removed an old copy: $old"
+        done
 }
 
 reset_workspace() {
@@ -152,6 +165,7 @@ reset_workspace() {
         archive="$BACKUPS/WS_PiZero_$(date +%Y%m%d_%H%M%S).tgz"
         tar czf "$archive" -C "$HOME" --exclude=WS_PiZero/PiZero WS_PiZero
         echo "  saved a copy: $archive"
+        remove_old_backups "$archive"
         find "$WS" -mindepth 1 -maxdepth 1 ! -name PiZero -exec rm -rf {} +
     fi
     mkdir -p "$WS"
