@@ -16,6 +16,7 @@ NAME_PREFIX=PiZeroNet          # the end of the Pi's MAC address is added, e.g. 
 DEFAULT_PASSWORD=controllab    # Wi-Fi requires 8 to 63 characters
 
 HOTSPOT=PiZero-Hotspot
+INTERNET=PiZero-Internet
 HOTSPOT_IP=10.42.0.1
 CHANNEL=6                      # many PCs and phones cannot see channels 12 and 13
 USB_PROFILE='USB Gadget (shared)'
@@ -321,6 +322,24 @@ choose_network() {
     done
 }
 
+# Connects to Wi-Fi $1 with password $2 (empty: open network) and security $3.
+# The settings are written out in full: "nmcli device wifi connect" sometimes fails
+# with "key-mgmt: property is missing".
+connect_wifi() {
+    nmcli con delete id "$INTERNET" >/dev/null 2>&1
+    set -- "$1" "$2" "$3" type wifi ifname wlan0 con-name "$INTERNET" ssid "$1" \
+        connection.autoconnect-priority 0
+    if [ -n "$2" ]; then
+        key=wpa-psk
+        case "$3" in *WPA2*|*WPA1*) ;; *WPA3*) key=sae ;; esac
+        set -- "$@" wifi-sec.key-mgmt "$key" wifi-sec.psk "$2"
+    fi
+    shift 3
+    nmcli con add "$@" >/dev/null && nmcli -w 45 con up id "$INTERNET" >/dev/null && return 0
+    nmcli con delete id "$INTERNET" >/dev/null 2>&1
+    return 1
+}
+
 # Joins a normal Wi-Fi network until the next start. The password is asked before the
 # hotspot stops, so this also works when you are connected over the hotspot.
 join_internet() {
@@ -336,7 +355,7 @@ join_internet() {
     nmcli con down id "$HOTSPOT" >/dev/null 2>&1
     if ! wait_for 6 wifi_visible "$1"; then
         echo "ERROR: the Wi-Fi network $1 was not found"
-    elif nmcli -w 45 device wifi connect "$1" ${wifi_password:+password "$wifi_password"} ifname wlan0; then
+    elif connect_wifi "$1" "$wifi_password" "$2"; then
         if wait_for 10 timeout 5 curl -sI -o /dev/null https://github.com; then
             echo "Internet: OK. The hotspot comes back at the next start."
             echo "The Pi's address on $1: $(nmcli -g IP4.ADDRESS device show wlan0 | cut -d/ -f1 | head -n 1)"
@@ -467,7 +486,7 @@ case "$1" in
             join_internet "$2"
         elif choose_network; then
             case "$CHOSEN_SECURITY" in
-                *WPA*|*WEP*) join_internet "$CHOSEN" ;;
+                *WPA*|*WEP*) join_internet "$CHOSEN" "$CHOSEN_SECURITY" ;;
                 *) join_internet "$CHOSEN" open ;;
             esac
         else
