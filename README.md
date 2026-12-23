@@ -30,6 +30,20 @@ For the two live examples, open <http://10.42.0.1:8500> (Wi-Fi) or <http://10.12
 
 Save your own work in `~/WS_PiZero/Student`.
 
+## Network tools
+
+Arduino boards with Wi-Fi, such as the Nano RP2040 Connect and Nano ESP32, can join the Pi's hotspot like any other device. In a sketch, use the Wi-Fi name and password from the table above, and `10.42.0.1` as the Pi's address.
+
+| Task | Command on the Pi |
+|---|---|
+| List the devices on the hotspot | `nmap -sn 10.42.0.0/24` |
+| Show signal strength and speed of each device | `/usr/sbin/iw dev wlan0 station dump` |
+| Watch the traffic of one device | `sudo tcpdump -n -i wlan0 host 10.42.0.50` |
+| Save traffic to open later in Wireshark on the PC | `sudo tcpdump -i wlan0 -w ~/capture.pcap` |
+| Measure network speed (Pi side) | `iperf3 -s` |
+
+Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic between a device and the Pi; it may not show traffic that two devices send directly to each other. Use these tools only on your own hotspot or home network, never on the university network.
+
 ## Commands on the Pi
 
 | Command | What it does |

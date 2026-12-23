@@ -28,9 +28,11 @@ VENV="$WS/PiZero"                         # virtual environment (also sees syste
 BACKUPS="$HOME/WS_PiZero_backups"
 NET_INSTALLED=/usr/local/sbin/setup_pizero.sh
 
-# system packages that provide the modules used by the examples
+# System packages: Python modules used by the examples, then network tools.
+# Keep this list short: the Pi Zero 2 W has only 512 MB of memory.
 APT_PKGS="git python3-venv python3-pip python3-picamera2 python3-opencv python3-numpy \
-python3-flask python3-gpiozero python3-serial python3-matplotlib"
+python3-flask python3-gpiozero python3-serial \
+tcpdump nmap iperf3"
 
 # The whole script is one function, so bash reads all of it before the
 # repository update below can replace this file.
@@ -80,7 +82,7 @@ main() {
 
     step "5/5 Check"
     local m missing=0
-    for m in numpy cv2 picamera2 flask gpiozero serial matplotlib; do
+    for m in numpy cv2 picamera2 flask gpiozero serial; do
         if "$VENV/bin/python" -c "import $m" >/dev/null 2>&1; then
             printf '  %-11s OK\n' "$m"
         else
@@ -106,7 +108,7 @@ install_packages() {
     fi
     echo "  installing:$missing"
     sudo apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 update &&
-        sudo apt-get -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 install $missing ||
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 install $missing ||
         { echo "ERROR: could not install system packages. This step needs internet. The workspace was not changed."; exit 1; }
 }
 

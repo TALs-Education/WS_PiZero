@@ -1,6 +1,6 @@
 # Extra Python packages for the PiZero virtual environment, one per line.
 #
 # Keep this list short: the Pi Zero 2 W has only 512 MB of memory.
-# numpy, OpenCV, picamera2, flask, gpiozero, pyserial and matplotlib come from the
+# numpy, OpenCV, picamera2, flask, gpiozero and pyserial come from the
 # system (apt, see APT_PKGS in restore.sh), so they are not listed here.
 # While this list is empty, pizeroRestore can rebuild the environment without internet.
