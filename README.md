@@ -72,6 +72,8 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 
 3. Connect the USB cable and start the Pi, as described in [docs/NETWORK.md](docs/NETWORK.md#2-connect-the-cable).
 
+To set up many Pis, prepare one and copy its card as an image: see [imaging/IMAGING.md](imaging/IMAGING.md).
+
 ## What is in this repository
 
 | Path | Contents |
@@ -81,4 +83,5 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 | `system/setup_pizero.sh` | Hotspot, USB network and the check at every start |
 | `system/bash_aliases` | The commands above, added to `~/.bash_aliases` |
 | `system/bashrc_pizero` | Starts the virtual environment in every new terminal |
+| `imaging/` | Makes an SD-card image over USB, for many Pis |
 | `python_env/requirements.txt` | Extra Python packages for the virtual environment |
