@@ -97,6 +97,16 @@ Windows includes a driver that you can select by hand:
 4. Untick **Show compatible hardware**. If a list of device types appears, choose **Network adapters**.
 5. Choose **Microsoft**, then **Remote NDIS Compatible Device**. Click **Next** and accept the warning.
 
+## Give the Pi internet for a while
+
+The Pi can join a normal Wi-Fi network, such as your home Wi-Fi, until its next start. Connect to the Pi over **USB** first, because the hotspot turns off. Then run this on the Pi and enter the Wi-Fi password when asked:
+
+```bash
+pizeroNetwork internet "WIFI NAME"
+```
+
+Restart the Pi to get the hotspot back. The Pi does not share this internet connection with the PC, and the PC should not share its own connection with the Pi.
+
 ## Problems
 
 | Problem | What to do |
