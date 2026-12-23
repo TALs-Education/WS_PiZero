@@ -146,11 +146,17 @@ reset_workspace() {
     echo "  $WS is set to default"
 }
 
-# Adds the pizero commands to ~/.bashrc and leaves the rest of that file alone.
+# Replaces the WS_PiZero block in file $1 with file $2 and leaves the rest of $1 alone.
+set_block() {
+    touch "$1"
+    sed -i '/^# >>> WS_PiZero >>>/,/^# <<< WS_PiZero <<</d' "$1"
+    cat "$2" >> "$1"
+}
+
+# ~/.bashrc starts the virtual environment; ~/.bash_aliases holds the commands.
 install_commands() {
-    touch "$HOME/.bashrc"
-    sed -i '/^# >>> WS_PiZero >>>/,/^# <<< WS_PiZero <<</d' "$HOME/.bashrc"
-    cat "$SRC/system/bashrc_pizero" >> "$HOME/.bashrc"
+    set_block "$HOME/.bashrc" "$SRC/system/bashrc_pizero"
+    set_block "$HOME/.bash_aliases" "$SRC/system/bash_aliases"
     # Keep the check that runs at every start up to date, if it is installed.
     if [ -f "$NET_INSTALLED" ] && ! cmp -s "$SRC/system/setup_pizero.sh" "$NET_INSTALLED"; then
         sudo install -m 755 "$SRC/system/setup_pizero.sh" "$NET_INSTALLED"

@@ -77,5 +77,6 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 | `WS_PiZero/` | The files copied to `~/WS_PiZero` on the Pi |
 | `restore.sh` | Installs or resets the workspace and virtual environment |
 | `system/setup_pizero.sh` | Hotspot, USB network and the check at every start |
-| `system/bashrc_pizero` | The `pizero` commands |
+| `system/bash_aliases` | The commands above, added to `~/.bash_aliases` |
+| `system/bashrc_pizero` | Starts the virtual environment in every new terminal |
 | `python_env/requirements.txt` | Extra Python packages for the virtual environment |
