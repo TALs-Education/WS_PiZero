@@ -6,7 +6,7 @@
 #
 #   sudo sh setup_pizero.sh on [NAME] [PASSWORD]   turn everything on
 #   sudo sh setup_pizero.sh off                    undo, back to normal Wi-Fi
-#   sudo sh setup_pizero.sh internet WIFI          join a normal Wi-Fi until the next start
+#   sudo sh setup_pizero.sh internet [WIFI]        join a normal Wi-Fi until the next start
 #   sh setup_pizero.sh status                      show the state (no sudo needed)
 #
 # "boot" is run by the pizero-net service at every start; do not run it by hand.
@@ -250,14 +250,74 @@ wifi_visible() {
     nmcli -t -e no -f SSID device wifi list ifname wlan0 --rescan no | grep -Fxq -- "$1"
 }
 
+# Lists networks as SIGNAL:SECURITY:NAME, strongest first. Leaves out this Pi's own hotspot,
+# hidden networks and networks that also need a username (802.1X, such as eduroam).
+list_networks() {
+    OWN=$(nmcli -e no -g 802-11-wireless.ssid con show id "$HOTSPOT" 2>/dev/null)
+    nmcli_list=$(nmcli -t -e no -f SIGNAL,SECURITY,SSID device wifi list ifname wlan0 --rescan no)
+    printf '%s\n' "$nmcli_list" | OWN=$OWN awk '{
+        signal = $0; sub(/:.*/, "", signal); rest = substr($0, length(signal) + 2)
+        security = rest; sub(/:.*/, "", security); name = substr(rest, length(security) + 2)
+        if (name == "" || name == ENVIRON["OWN"] || security ~ /802\.1X/ || seen[name]++) next
+        print signal ":" security ":" name
+    }' | head -n 20
+}
+
+# Lets the user pick a network from a list. Sets CHOSEN and CHOSEN_SECURITY.
+choose_network() {
+    while :; do
+        networks=$(list_networks)
+        echo
+        if [ -n "$networks" ]; then
+            printf '%s\n' "$networks" | awk '{
+                signal = $0; sub(/:.*/, "", signal); rest = substr($0, length(signal) + 2)
+                security = rest; sub(/:.*/, "", security)
+                printf "  %2d  %3d%%  %s%s\n", NR, signal, substr(rest, length(security) + 2),
+                    security ~ /WPA|WEP/ ? "" : "  (no password)"
+            }'
+        else
+            echo "  No Wi-Fi networks in the list."
+        fi
+        echo
+        echo "Type the number of your network, r to search again, or q to quit."
+        echo "(Searching again turns the hotspot off. Use it only over USB.)"
+        printf 'Choice: '
+        IFS= read -r choice || choice=q
+        case "$choice" in
+            q|Q) return 1 ;;
+            r|R)
+                echo "Searching..."
+                nmcli con down id "$HOTSPOT" >/dev/null 2>&1
+                sleep 2
+                nmcli device wifi rescan ifname wlan0 2>/dev/null
+                sleep 5
+                ;;
+            ''|*[!0-9]*) echo "Please type a number from the list." ;;
+            *)
+                line=$(printf '%s\n' "$networks" | awk -v n="$choice" 'NR == n + 0')
+                if [ -n "$line" ]; then
+                    rest=${line#*:}
+                    CHOSEN_SECURITY=${rest%%:*}
+                    CHOSEN=${rest#*:}
+                    return 0
+                fi
+                echo "Please type a number from the list."
+                ;;
+        esac
+    done
+}
+
 # Joins a normal Wi-Fi network until the next start. The password is asked before the
 # hotspot stops, so this also works when you are connected over the hotspot.
 join_internet() {
-    printf 'Password for Wi-Fi "%s" (press Enter if it has none): ' "$1"
-    stty -echo 2>/dev/null
-    IFS= read -r wifi_password
-    stty echo 2>/dev/null
-    echo
+    wifi_password=
+    if [ "$2" != open ]; then
+        printf 'Password for "%s" (nothing shows while you type): ' "$1"
+        stty -echo 2>/dev/null
+        IFS= read -r wifi_password
+        stty echo 2>/dev/null
+        echo
+    fi
     echo "Turning the hotspot off and joining $1. The USB connection stays up."
     nmcli con down id "$HOTSPOT" >/dev/null 2>&1
     if ! wait_for 6 wifi_visible "$1"; then
@@ -265,6 +325,7 @@ join_internet() {
     elif nmcli -w 45 device wifi connect "$1" ${wifi_password:+password "$wifi_password"} ifname wlan0; then
         if wait_for 10 timeout 5 curl -sI -o /dev/null https://github.com; then
             echo "Internet: OK. The hotspot comes back at the next start."
+            echo "The Pi's address on $1: $(nmcli -g IP4.ADDRESS device show wlan0 | cut -d/ -f1 | head -n 1)"
             return 0
         fi
         echo "ERROR: joined $1, but the internet does not answer"
@@ -387,9 +448,18 @@ case "$1" in
         poweroff
         ;;
     internet)
-        [ -n "$2" ] || fail "give the name of the Wi-Fi network: sudo sh $0 internet NAME"
         check_can_change internet
-        join_internet "$2"
+        if [ -n "$2" ]; then
+            join_internet "$2"
+        elif choose_network; then
+            case "$CHOSEN_SECURITY" in
+                *WPA*|*WEP*) join_internet "$CHOSEN" ;;
+                *) join_internet "$CHOSEN" open ;;
+            esac
+        else
+            echo "Nothing was joined."
+            hotspot_active || nmcli -w 20 con up id "$HOTSPOT" >/dev/null 2>&1
+        fi
         ;;
     boot)
         check_can_change boot
@@ -399,7 +469,7 @@ case "$1" in
         show_status
         ;;
     *)
-        echo "Usage: sudo sh $0 on [NAME] [PASSWORD] | sudo sh $0 off | sudo sh $0 internet WIFI | sh $0 status"
+        echo "Usage: sudo sh $0 on [NAME] [PASSWORD] | sudo sh $0 off | sudo sh $0 internet [WIFI] | sh $0 status"
         exit 1
         ;;
 esac

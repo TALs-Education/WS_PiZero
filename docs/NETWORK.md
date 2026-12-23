@@ -99,11 +99,13 @@ Windows includes a driver that you can select by hand:
 
 ## Give the Pi internet for a while
 
-The Pi can join a normal Wi-Fi network, such as your home Wi-Fi, until its next start. Connect to the Pi over **USB** first, because the hotspot turns off. Then run this on the Pi and enter the Wi-Fi password when asked:
+The Pi can join a normal Wi-Fi network, such as your home Wi-Fi, until its next start. Connect to the Pi over **USB** first, because the hotspot turns off. Then run this on the Pi:
 
 ```bash
-pizeroNetwork internet "WIFI NAME"
+PiWifiConnect
 ```
+
+Type the number of your network and enter its password. Networks that also need a username, such as `eduroam`, are not in the list.
 
 Restart the Pi to get the hotspot back. The Pi does not share this internet connection with the PC, and the PC should not share its own connection with the Pi.
 

@@ -4,5 +4,7 @@
 alias pizeroRestore='bash "$HOME/.pizero_restore/WS_PiZero/restore.sh"'
 # hotspot and USB network: pizeroNetwork status | on [NAME] [PASSWORD] | off
 alias pizeroNetwork='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizero.sh"'
+# pick a Wi-Fi network from a list and join it until the next start
+alias PiWifiConnect='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizero.sh" internet'
 alias pizeroShutdown='sudo poweroff'
 # <<< WS_PiZero <<<
