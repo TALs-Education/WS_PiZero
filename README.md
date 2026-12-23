@@ -51,7 +51,7 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 
 | Command | What it does |
 |---|---|
-| `pizeroRestore` | Resets the workspace and the virtual environment to default. Your files are first saved in `~/WS_PiZero_backups`. |
+| `pizeroRestore` | Resets the workspace, the virtual environment, the hotspot and the USB network to default, then restarts the Pi. Your files are first saved in `~/WS_PiZero_backups`. |
 | `pizeroNetwork status` | Shows the hotspot and USB state |
 | `pizeroNetwork on` | Turns on the hotspot, USB network and the check at every start |
 | `pizeroConnect` | Shows the Wi-Fi networks nearby and joins the one you pick, for example to install packages. The hotspot is off until the next start. |
@@ -67,11 +67,9 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
    bash <(curl -fsSL https://raw.githubusercontent.com/TALs-Education/WS_PiZero/main/restore.sh)
    ```
 
-3. Open a new terminal on the Pi and turn on the hotspot and USB network. The Pi then shuts down or restarts:
+   This also turns on the hotspot and USB network. The Pi then shuts down.
 
-   ```bash
-   pizeroNetwork on
-   ```
+3. Connect the USB cable and start the Pi, as described in [docs/NETWORK.md](docs/NETWORK.md#2-connect-the-cable).
 
 ## What is in this repository
 

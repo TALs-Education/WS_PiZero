@@ -5,6 +5,7 @@
 #   - checks both settings, and restores them if somebody changed them
 #
 #   sudo sh setup_pizero.sh on [NAME] [PASSWORD]   turn everything on
+#   sudo sh setup_pizero.sh default                 back to the default name and password, then restart
 #   sudo sh setup_pizero.sh off                    undo, back to normal Wi-Fi
 #   sudo sh setup_pizero.sh internet [WIFI]        join a normal Wi-Fi until the next start
 #   sh setup_pizero.sh status                      show the state (no sudo needed)
@@ -408,16 +409,17 @@ check_can_change() {
 }
 
 case "$1" in
-    on)
+    on|default)
         NAME_SETTING=${2:-auto}
         PASSWORD=${3:-$DEFAULT_PASSWORD}
         set_name || fail "no Wi-Fi hardware found"
         [ "${#NAME}" -le 32 ] || fail "the Wi-Fi name can have at most 32 characters"
         [ "${#PASSWORD}" -ge 8 ] && [ "${#PASSWORD}" -le 63 ] ||
             fail "the Wi-Fi password must have 8 to 63 characters"
-        check_can_change on
+        check_can_change "$1"
 
         changed=no
+        [ "$1" != default ] || changed=yes     # always restart, which also ends a joined Wi-Fi
         if ! hotspot_matches; then
             save_hotspot && hotspot_matches || fail "the hotspot could not be saved"
             changed=yes
@@ -450,6 +452,8 @@ case "$1" in
         echo "  Wi-Fi password:  $PASSWORD"
         echo "  Over Wi-Fi:      ssh ${SUDO_USER:-pi}@$HOTSPOT_IP"
         echo "  Over USB:        ssh ${SUDO_USER:-pi}@$USB_IP"
+        # "default" also forgets the network and password that "internet" saved
+        [ "$1" != default ] || nmcli con delete id "$INTERNET" >/dev/null 2>&1
         sync
         if [ "$usb_was_on" = yes ]; then
             echo "Restarting now. Your SSH connection will close."
@@ -502,7 +506,7 @@ case "$1" in
         show_status
         ;;
     *)
-        echo "Usage: sudo sh $0 on [NAME] [PASSWORD] | sudo sh $0 off | sudo sh $0 internet [WIFI] | sh $0 status"
+        echo "Usage: sudo sh $0 on [NAME] [PASSWORD] | sudo sh $0 default | sudo sh $0 off | sudo sh $0 internet [WIFI] | sh $0 status"
         exit 1
         ;;
 esac

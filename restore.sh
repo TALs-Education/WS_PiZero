@@ -11,12 +11,14 @@
 #  RESETS ~/WS_PiZero TO DEFAULT: your own files there are removed after a
 #  copy is saved in ~/WS_PiZero_backups, and the PiZero virtual environment
 #  is rebuilt. You must confirm by typing RESTORE.
-#  Hotspot and USB settings are not changed: use pizeroNetwork for those.
+#  Also sets the hotspot and USB network to default and then restarts the Pi
+#  (on a new Pi it shuts down instead, so you can connect the USB cable).
 #
 #  Without internet it uses the copy of the repository already on the Pi.
 #
 #  Options:
-#     -y, --yes       skip the confirmation (for scripted use)
+#     -y, --yes         skip the confirmation (for scripted use)
+#     --keep-network    leave the hotspot and USB settings alone, no restart
 # =====================================================================
 set -euo pipefail
 
@@ -37,11 +39,12 @@ tcpdump nmap iperf3"
 # The whole script is one function, so bash reads all of it before the
 # repository update below can replace this file.
 main() {
-    local yes=0 a
+    local yes=0 network=1 a
     for a in "$@"; do
         case "$a" in
             -y|--yes) yes=1 ;;
-            *) echo "Usage: pizeroRestore [-y]"; exit 1 ;;
+            --keep-network) network=0 ;;
+            *) echo "Usage: pizeroRestore [-y] [--keep-network]"; exit 1 ;;
         esac
     done
     [ "$(id -u)" -ne 0 ] || { echo "Run this without sudo."; exit 1; }
@@ -51,6 +54,7 @@ main() {
         echo "  - your own files there are REMOVED (a copy is saved in $BACKUPS)"
         echo "  - default files you changed are overwritten"
         echo "  - the PiZero virtual environment is rebuilt"
+        [ $network -eq 0 ] || echo "  - the hotspot and USB network are set to default, and the Pi restarts"
         if [ $yes -eq 0 ]; then
             [ -t 0 ] || { echo "No terminal to confirm on. Use -y to skip the question."; exit 1; }
             read -r -p "Type RESTORE (capitals) to continue: " a
@@ -58,16 +62,19 @@ main() {
         fi
     fi
 
-    step "1/5 System packages"
+    # Ask for the password now, so the rest can run unattended.
+    [ $network -eq 0 ] || sudo -v || exit 1
+
+    step "1/6 System packages"
     install_packages
 
-    step "2/5 Repository"
+    step "2/6 Repository"
     get_repository
 
-    step "3/5 Workspace"
+    step "3/6 Workspace"
     reset_workspace
 
-    step "4/5 Virtual environment"
+    step "4/6 Virtual environment"
     rm -rf "$VENV"
     python3 -m venv --system-site-packages "$VENV"
     if grep -qE '^[^#[:space:]]' "$SRC/python_env/requirements.txt"; then
@@ -80,7 +87,7 @@ main() {
     echo "  created $VENV"
     install_commands
 
-    step "5/5 Check"
+    step "5/6 Check"
     local m missing=0
     for m in numpy cv2 picamera2 flask gpiozero serial; do
         if "$VENV/bin/python" -c "import $m" >/dev/null 2>&1; then
@@ -91,8 +98,15 @@ main() {
         fi
     done
     [ $missing -eq 0 ] || { echo "Finished, but some modules are missing (see above)."; exit 2; }
-    echo
-    echo "Done. Open a new terminal to use the PiZero environment and the pizero commands."
+
+    step "6/6 Hotspot and USB network"
+    if [ $network -eq 0 ]; then
+        echo "  not changed (--keep-network)"
+        echo
+        echo "Done. Open a new terminal to use the PiZero environment and the pizero commands."
+        return
+    fi
+    sudo sh "$SRC/system/setup_pizero.sh" default
 }
 
 step() { echo; echo "==== $*"; }
