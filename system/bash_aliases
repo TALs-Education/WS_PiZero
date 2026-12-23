@@ -6,4 +6,6 @@ alias pizeroNetwork='sudo sh "$HOME/.pizero_restore/WS_PiZero/system/setup_pizer
 # reset the workspace and the Python environment to default
 alias pizeroRestore='bash "$HOME/.pizero_restore/WS_PiZero/restore.sh"'
 alias pizeroShutdown='sudo poweroff'
+# the space at the end lets sudo find aliases, so "sudo pizeroConnect" works too
+alias sudo='sudo '
 # <<< WS_PiZero <<<
