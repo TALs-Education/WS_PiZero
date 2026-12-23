@@ -18,6 +18,7 @@
 #
 #  Options:
 #     -y, --yes         skip the confirmation (for scripted use)
+#     --update          pizeroUpdate: get the newest version from GitHub, keep your files
 #     --keep-network    leave the hotspot and USB settings alone, no restart
 # =====================================================================
 set -euo pipefail
@@ -27,6 +28,7 @@ BRANCH=main
 SRC="$HOME/.pizero_restore/WS_PiZero"     # local copy of the repository
 WS="$HOME/WS_PiZero"                      # the workspace students use
 VENV="$WS/PiZero"                         # virtual environment (also sees system packages)
+OLD="$SRC.old"                            # previous version, only during an update
 BACKUPS="$HOME/WS_PiZero_backups"
 KEEP_BACKUPS=3
 NET_INSTALLED=/usr/local/sbin/setup_pizero.sh
@@ -40,15 +42,21 @@ tcpdump nmap iperf3"
 # The whole script is one function, so bash reads all of it before the
 # repository update below can replace this file.
 main() {
-    local yes=0 network=1 a
+    local yes=0 network=1 mode=restore a
     for a in "$@"; do
         case "$a" in
             -y|--yes) yes=1 ;;
             --keep-network) network=0 ;;
-            *) echo "Usage: pizeroRestore [-y] [--keep-network]"; exit 1 ;;
+            --update) mode=update ;;
+            --finish-update) mode=finish_update ;;     # used by --update
+            *) echo "Usage: pizeroRestore [-y] [--keep-network], or pizeroUpdate"; exit 1 ;;
         esac
     done
     [ "$(id -u)" -ne 0 ] || { echo "Run this without sudo."; exit 1; }
+    if [ $mode != restore ]; then
+        $mode
+        return
+    fi
 
     if [ -d "$WS" ]; then
         echo "This resets $WS to default:"
@@ -78,7 +86,96 @@ main() {
 
     step "4/6 Virtual environment"
     rm -rf "$VENV"
-    python3 -m venv --system-site-packages "$VENV"
+    make_environment
+    install_commands
+
+    step "5/6 Check"
+    check_modules
+
+    step "6/6 Hotspot and USB network"
+    if [ $network -eq 0 ]; then
+        echo "  not changed (--keep-network)"
+        echo
+        echo "Done. Open a new terminal to use the PiZero environment and the pizero commands."
+        return
+    fi
+    sudo sh "$SRC/system/setup_pizero.sh" default
+}
+
+# pizeroUpdate: get the newest version from GitHub and keep the student's files.
+update() {
+    step "1/3 Internet and newest version"
+    local newest
+    if ! newest=$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --exit-code "$REPO_URL" "refs/heads/$BRANCH" 2>/dev/null); then
+        echo "  GitHub cannot be reached. Nothing was changed."
+        echo "  Connect to the Pi over USB, run pizeroConnect to join a Wi-Fi network with"
+        echo "  internet, and then run pizeroUpdate again."
+        exit 1
+    fi
+    if [ "${newest%%[[:space:]]*}" = "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" ]; then
+        echo "  this Pi already has the newest version"
+    fi
+    # The previous version shows which files the student changed.
+    rm -rf "$OLD"
+    [ ! -d "$SRC" ] || cp -r "$SRC" "$OLD"
+    get_repository
+    # Continue with the new version of this script, which may do more than this one.
+    exec bash "$SRC/restore.sh" --finish-update
+}
+
+finish_update() {
+    step "2/3 Packages and environment"
+    install_packages
+    "$VENV/bin/python" -c "" 2>/dev/null || rm -rf "$VENV"
+    make_environment
+    install_commands
+    check_modules
+
+    step "3/3 Workspace"
+    update_workspace
+    rm -rf "$OLD"
+    echo
+    echo "Done. Open a new terminal to use new commands."
+}
+
+# Updates the default files. A default file that the student changed is kept under a new name.
+update_workspace() {
+    local file new cur old mine changes=0
+    mkdir -p "$WS/Student" "$WS/Captures"
+    while IFS= read -r file; do
+        new="$SRC/WS_PiZero/$file" cur="$WS/$file" old="$OLD/WS_PiZero/$file"
+        if [ -e "$cur" ]; then
+            cmp -s "$new" "$cur" && continue        # already the newest
+            cmp -s "$new" "$old" && continue        # only the student changed it
+            if ! cmp -s "$cur" "$old"; then         # both changed it
+                mine="${cur%.*}_mine_$(date +%Y%m%d_%H%M%S).${cur##*.}"
+                mv "$cur" "$mine"
+                echo "  your version was kept as $mine"
+            fi
+        fi
+        mkdir -p "$(dirname "$cur")"
+        cp "$new" "$cur"
+        echo "  updated $file"
+        changes=1
+    done < <(cd "$SRC/WS_PiZero" && find . -type f -printf '%P\n' | sort)
+    # Remove default files that no longer exist, unless the student changed them.
+    if [ -d "$OLD/WS_PiZero" ]; then
+        while IFS= read -r file; do
+            if [ ! -e "$SRC/WS_PiZero/$file" ] && cmp -s "$OLD/WS_PiZero/$file" "$WS/$file"; then
+                rm -f "$WS/$file"
+                echo "  removed $file"
+                changes=1
+            fi
+        done < <(cd "$OLD/WS_PiZero" && find . -type f -printf '%P\n' | sort)
+    fi
+    [ $changes -eq 1 ] || echo "  no example files to update"
+}
+
+make_environment() {
+    if [ ! -d "$VENV" ]; then
+        python3 -m venv --system-site-packages "$VENV"
+        echo "  created $VENV"
+    fi
     if grep -qE '^[^#[:space:]]' "$SRC/python_env/requirements.txt"; then
         # Never let pip replace the system numpy: OpenCV and picamera2 are built against it.
         local pin="$VENV/constraints.txt"
@@ -86,10 +183,9 @@ main() {
         "$VENV/bin/python" -m pip install --retries 5 --timeout 60 -r "$SRC/python_env/requirements.txt" -c "$pin" ||
             { echo "ERROR: extra Python packages could not be installed. Check the internet connection and run pizeroRestore again."; exit 1; }
     fi
-    echo "  created $VENV"
-    install_commands
+}
 
-    step "5/6 Check"
+check_modules() {
     local m missing=0
     for m in numpy cv2 picamera2 flask gpiozero serial; do
         if "$VENV/bin/python" -c "import $m" >/dev/null 2>&1; then
@@ -100,15 +196,6 @@ main() {
         fi
     done
     [ $missing -eq 0 ] || { echo "Finished, but some modules are missing (see above)."; exit 2; }
-
-    step "6/6 Hotspot and USB network"
-    if [ $network -eq 0 ]; then
-        echo "  not changed (--keep-network)"
-        echo
-        echo "Done. Open a new terminal to use the PiZero environment and the pizero commands."
-        return
-    fi
-    sudo sh "$SRC/system/setup_pizero.sh" default
 }
 
 step() { echo; echo "==== $*"; }

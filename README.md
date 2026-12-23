@@ -51,6 +51,7 @@ Replace `10.42.0.50` with the address of your device. `tcpdump` shows traffic be
 
 | Command | What it does |
 |---|---|
+| `pizeroUpdate` | Gets the newest version from GitHub and keeps your files. If you changed an example that also has an update, your version is kept under a new name. Needs internet: run `pizeroConnect` first. |
 | `pizeroRestore` | Resets the workspace, the virtual environment, the hotspot and the USB network to default, then restarts the Pi. Your files are first saved in `~/WS_PiZero_backups`, which keeps the newest 3 copies. |
 | `pizeroNetwork status` | Shows the hotspot and USB state |
 | `pizeroNetwork on` | Turns on the hotspot, USB network and the check at every start |
