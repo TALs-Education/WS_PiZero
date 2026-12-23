@@ -156,7 +156,9 @@ HOTSPOT_PASSWORD=$(sed -n 's/^psk=//p' "$HOTSPOT_FILE")
     sed -nE 's/^ *password: *"?([^"]*)"?$/\1/p' /etc/netplan/*.yaml /boot/firmware/network-config 2>/dev/null || true
 } | grep -vxF -- "$HOTSPOT_PASSWORD" | awk 'length >= 8' | sort -u > "$SECRETS" || true
 if [ -s "$SECRETS" ]; then
-    FOUND=$(grep -rlFf "$SECRETS" "$R/etc" "$R/var/lib" "$R/home" "$R/root" "$R/boot/firmware" 2>/dev/null || true)
+    # /var/lib/apt/lists holds Debian's public package descriptions, where a simple password
+    # can appear as normal text.
+    FOUND=$(grep -rlFf "$SECRETS" --exclude-dir=lists "$R/etc" "$R/var/lib" "$R/home" "$R/root" "$R/boot/firmware" 2>/dev/null || true)
     [ -z "$FOUND" ] || fail "another Wi-Fi password is still in: $FOUND"
 fi
 ok "$(wc -l < "$SECRETS") other Wi-Fi passwords searched for, none left"
