@@ -27,6 +27,7 @@ INSTALLED=/usr/local/sbin/setup_pizero.sh
 SERVICE=pizero-net.service
 UNIT=/etc/systemd/system/$SERVICE
 SAVED=/etc/pizero-net.conf               # line 1: Wi-Fi name or "auto", line 2: password
+DHCP_FILE=/etc/NetworkManager/dnsmasq-shared.d/91-pizero.conf
 REBOOT_FLAG=/var/lib/pizero-net-rebooted # stops repeated restarts
 
 fail() {
@@ -53,6 +54,22 @@ set_name() {
 
 usb_is_on() {
     [ -f "$MODE_FILE" ] && grep -qx "$OVERLAY" "$CONFIG"
+}
+
+# The Pi has no internet to share. Without this, a connected PC may send its
+# internet traffic to the Pi and go offline.
+dhcp_text() {
+    echo '# Written by setup_pizero.sh: do not offer a gateway (3) or DNS server (6)'
+    echo 'dhcp-option=3'
+    echo 'dhcp-option=6'
+}
+
+dhcp_ok() {
+    [ "$(cat "$DHCP_FILE" 2>/dev/null)" = "$(dhcp_text)" ]
+}
+
+save_dhcp() {
+    mkdir -p "${DHCP_FILE%/*}" && dhcp_text > "$DHCP_FILE"
 }
 
 usb_profile_ok() {
@@ -162,6 +179,13 @@ boot_check() {
     wait_for 30 have_wifi; set_name || fail "no Wi-Fi hardware found"
     result=0
 
+    if ! dhcp_ok; then
+        echo "Address settings: were changed, restoring them"
+        save_dhcp && dhcp_ok || { echo "Address settings: could not restore them"; result=1; }
+        nmcli -w 20 con up id "$USB_PROFILE" >/dev/null 2>&1
+        restart_hotspot=yes
+    fi
+
     # USB settings. Changes to the boot files only take effect after a restart.
     if ! usb_is_on; then
         echo "USB: settings were changed, restoring them"
@@ -182,7 +206,7 @@ boot_check() {
             rpi-usb-gadget on >/dev/null
             usb_profile_ok || { echo "USB: could not restore the profile"; result=1; }
         fi
-        [ "$result" -ne 0 ] || echo "USB: OK"
+        ! usb_profile_ok || echo "USB: OK"
     fi
 
     # Hotspot settings
@@ -271,6 +295,10 @@ case "$1" in
             save_hotspot && hotspot_matches || fail "the hotspot could not be saved"
             changed=yes
         fi
+        if ! dhcp_ok; then
+            save_dhcp && dhcp_ok || fail "the address settings could not be saved"
+            changed=yes
+        fi
         usb_was_on=yes
         if ! usb_is_on; then
             usb_was_on=no
@@ -314,6 +342,7 @@ case "$1" in
         echo "Turning the hotspot and USB network off. Your SSH connection may close."
         echo "The Pi then shuts down. When the green LED stays off, unplug it and plug it in again."
         remove_boot_check
+        rm -f "$DHCP_FILE"
         rpi-usb-gadget off || fail "rpi-usb-gadget failed"
         if [ -f "$MODE_FILE" ] || grep -qx "$OVERLAY" "$CONFIG"; then
             fail "the USB setting was not removed"
