@@ -54,14 +54,10 @@ void loop() {
   // Send a packet every PERIOD_US
   if (micros() - sentTime >= PERIOD_US) {
     number++;
-    int value = analogRead(A0);
+    String packet = String(number) + ',' + analogRead(A0) + ',' + String(roundTrip, 2);
     sentTime = micros();
     udp.beginPacket(PI_ADDRESS, PORT);
-    udp.print(number);
-    udp.print(',');
-    udp.print(value);
-    udp.print(',');
-    udp.print(roundTrip, 2);
+    udp.print(packet);
     udp.endPacket();
     digitalWrite(LED_BUILTIN, number / 10 % 2); // blinks while sending
   }

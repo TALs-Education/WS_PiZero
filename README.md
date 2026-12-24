@@ -44,9 +44,15 @@ The Pi is the server and the Arduino is the client. Each example has a sketch in
 | `UdpSensor` | The Nano sends the value of pin A0 20 times per second over UDP. The Pi shows the packets per second, the lost packets and the round trip delay. |
 | `TcpCommand` | You type `led on`, `led off` or `read` on the Pi, and the Nano answers over TCP. |
 
-1. In Arduino IDE 2, open **Boards Manager** and install **Arduino ESP32 Boards** by Arduino. Allow its driver when Windows asks.
+1. In Arduino IDE 2, install what your board needs. Allow the driver when Windows asks.
+
+   | Board | Boards Manager | Library Manager |
+   |---|---|---|
+   | Nano ESP32 | **Arduino ESP32 Boards** by Arduino | nothing |
+   | Nano RP2040 Connect | **Arduino Mbed OS Nano Boards** by Arduino | **WiFiNINA** |
+
 2. Open the sketch and replace `PiZeroNet-XXXX` with the name of your Pi's hotspot.
-3. Select **Arduino Nano ESP32** and its port, and upload.
+3. Select your board and its port, and upload.
 4. On the Pi, run the Python program:
 
    ```bash
@@ -54,7 +60,9 @@ The Pi is the server and the Arduino is the client. Each example has a sketch in
    python UdpSensor.py
    ```
 
-The examples are tested with the Nano ESP32. The sketches also build for the Nano RP2040 Connect with the **WiFiNINA** library, but they are not tested on it yet.
+The examples are tested with both boards. A round trip takes about 2 ms with the Nano ESP32 and about 20 ms with the Nano RP2040 Connect, which has a separate Wi-Fi chip.
+
+If a Nano RP2040 Connect no longer responds, double-press its reset button and upload again.
 
 ## Network tools
 
