@@ -31,7 +31,30 @@ The live examples draw the resolution, frame rate and JPEG compression on the pi
 
 Run one camera example at a time. For the live examples, open <http://10.42.0.1:8500> (Wi-Fi) or <http://10.12.194.1:8500> (USB) on the PC. Press Ctrl+C on the Pi to stop.
 
+The examples for an Arduino Nano are described [below](#wi-fi-with-an-arduino-nano).
+
 Save your own work in `~/WS_PiZero/Student`.
+
+## Wi-Fi with an Arduino Nano
+
+The Pi is the server and the Arduino is the client. Each example has a sketch in `Arduino/Examples` and a Python program with the same name in `Python/Examples`.
+
+| Example | What it does |
+|---|---|
+| `UdpSensor` | The Nano sends the value of pin A0 20 times per second over UDP. The Pi shows the packets per second, the lost packets and the round trip delay. |
+| `TcpCommand` | You type `led on`, `led off` or `read` on the Pi, and the Nano answers over TCP. |
+
+1. In Arduino IDE 2, open **Boards Manager** and install **Arduino ESP32 Boards** by Arduino. Allow its driver when Windows asks.
+2. Open the sketch and replace `PiZeroNet-XXXX` with the name of your Pi's hotspot.
+3. Select **Arduino Nano ESP32** and its port, and upload.
+4. On the Pi, run the Python program:
+
+   ```bash
+   cd ~/WS_PiZero/Python/Examples
+   python UdpSensor.py
+   ```
+
+The examples are tested with the Nano ESP32. The sketches also build for the Nano RP2040 Connect with the **WiFiNINA** library, but they are not tested on it yet.
 
 ## Network tools
 
